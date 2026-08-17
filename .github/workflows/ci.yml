@@ -15,6 +15,7 @@ jobs:
   python:
     runs-on: ubuntu-latest
     defaults: { run: { working-directory: apps/analytics } }
+    env: { PYTHONPATH: . }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -43,4 +44,6 @@ jobs:
       - run: psql -h localhost -U pulseguard -d pulseguard -f database/migrations/001_init.sql
       - run: psql -h localhost -U pulseguard -d pulseguard -f database/policies/002_rls.sql
       - run: psql -h localhost -U pulseguard -d pulseguard -f database/migrations/003_outbox_and_demo_tenant.sql
-      - run: psql -h localhost -U pulseguard -d pulseguard -f database/tests/rls_isolation.sql
+      - run: psql -h localhost -U pulseguard -d pulseguard -f database/migrations/004_application_role.sql
+      - run: psql -h localhost -U pulseguard_app -d pulseguard -f database/tests/rls_isolation.sql
+        env: { PGPASSWORD: pulseguard_app }
