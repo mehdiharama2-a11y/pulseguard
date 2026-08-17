@@ -1,0 +1,19 @@
+{
+  "name": "pulseguard",
+  "private": true,
+  "version": "1.0.0",
+  "workspaces": ["apps/api", "apps/dashboard", "packages/shared-types"],
+  "scripts": {
+    "dev": "concurrently -n api,dashboard -c cyan,magenta \"npm run dev -w @pulseguard/api\" \"npm run dev -w @pulseguard/dashboard\"",
+    "build": "npm run build -w @pulseguard/shared-types && npm run build -w @pulseguard/api && npm run build -w @pulseguard/dashboard",
+    "test": "npm run test -w @pulseguard/api && npm run test -w @pulseguard/dashboard",
+    "lint": "npm run lint -w @pulseguard/api && npm run lint -w @pulseguard/dashboard",
+    "format": "prettier --write \"**/*.{ts,tsx,js,json,md,yml,yaml}\"",
+    "generate": "python3 packages/event-generator/generator.py"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "prettier": "^3.5.3"
+  },
+  "engines": { "node": ">=20" }
+}

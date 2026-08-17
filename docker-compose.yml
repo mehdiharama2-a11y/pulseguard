@@ -1,0 +1,58 @@
+name: pulseguard
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-pulseguard}
+      POSTGRES_USER: ${POSTGRES_USER:-pulseguard}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-pulseguard}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./database/migrations/001_init.sql:/docker-entrypoint-initdb.d/001_init.sql:ro
+      - ./database/policies/002_rls.sql:/docker-entrypoint-initdb.d/002_rls.sql:ro
+      - ./database/migrations/003_outbox_and_demo_tenant.sql:/docker-entrypoint-initdb.d/003_outbox_and_demo_tenant.sql:ro
+      - ./database/migrations/004_application_role.sql:/docker-entrypoint-initdb.d/004_application_role.sql:ro
+    ports: ["5432:5432"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U pulseguard"], interval: 5s, timeout: 3s, retries: 10 }
+  redis:
+    image: redis:7-alpine
+    command: redis-server --appendonly yes
+    volumes: ["redis_data:/data"]
+    ports: ["6379:6379"]
+    healthcheck: { test: ["CMD", "redis-cli", "ping"], interval: 5s, timeout: 3s, retries: 10 }
+  analytics:
+    build: ./apps/analytics
+    ports: ["8000:8000"]
+    healthcheck: { test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"], interval: 10s, timeout: 3s, retries: 5 }
+  api:
+    build: { context: ., dockerfile: apps/api/Dockerfile }
+    environment:
+      DATABASE_URL: postgresql://pulseguard_app:pulseguard_app@postgres:5432/${POSTGRES_DB:-pulseguard}
+      REDIS_URL: redis://redis:6379
+      ANALYTICS_URL: http://analytics:8000
+      JWT_SECRET: ${JWT_SECRET:-local-development-secret-change-me}
+      CORS_ORIGIN: http://localhost:3000
+      API_PORT: 3001
+    ports: ["3001:3001"]
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      analytics: { condition: service_healthy }
+    healthcheck: { test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3001/api/health"], interval: 10s, timeout: 3s, retries: 10 }
+  dashboard:
+    build:
+      context: .
+      dockerfile: apps/dashboard/Dockerfile
+      args: { NEXT_PUBLIC_API_URL: "http://localhost:3001", NEXT_PUBLIC_WS_URL: "http://localhost:3001" }
+    environment: { NEXT_PUBLIC_API_URL: "http://localhost:3001", NEXT_PUBLIC_WS_URL: "http://localhost:3001" }
+    ports: ["3000:3000"]
+    depends_on: { api: { condition: service_healthy } }
+  generator:
+    image: python:3.12-slim
+    profiles: ["generator"]
+    working_dir: /generator
+    volumes: ["./packages/event-generator:/generator:ro"]
+    command: sh -c "pip install --no-cache-dir -r requirements.txt && python generator.py --url http://api:3001/api/events --rate 2"
+    environment: { GENERATOR_API_KEY: "${GENERATOR_API_KEY:-pg_demo_ingest_key}" }
+    depends_on: { api: { condition: service_healthy } }
+volumes: { postgres_data: {}, redis_data: {} }
