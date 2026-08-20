@@ -8,7 +8,9 @@ Tenant-owned tables have forced PostgreSQL Row-Level Security. The application s
 
 - API keys are stored as bcrypt hashes using PostgreSQL `crypt`.
 - Passwords are bcrypt hashes; plaintext credentials are never persisted.
-- JWTs expire after eight hours and are checked by HTTP and WebSocket guards.
+- JWTs expire after thirty minutes, validate issuer/audience, remain in browser memory only, and are checked by HTTP and WebSocket guards.
+- HTTP and Socket.IO origins use the same exact allowlist; production startup fails closed when it is absent.
+- Login and ingestion have per-IP limits; inbound Socket.IO frames are capped at 64 KiB.
 - Roles are `admin`, `analyst`, and `viewer`; event reads allow all three. New privileged endpoints should declare roles explicitly.
 
 ## Production checklist
